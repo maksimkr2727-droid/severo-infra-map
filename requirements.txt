@@ -1,11 +1,4 @@
-__pycache__/
-*.pyc
-.venv/
-venv/
-.idea/
-.vscode/
-users.json
-objects.json
-pending.json
-settings.json
-.streamlit/secrets.toml
+streamlit
+folium
+streamlit-folium
+extra-streamlit-components
