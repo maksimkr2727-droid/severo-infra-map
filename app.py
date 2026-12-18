@@ -24,7 +24,7 @@ if "map_center" not in st.session_state:
 if "map_zoom" not in st.session_state:
     st.session_state.map_zoom = 13
 if "active_pending_idx" not in st.session_state:
-    st.session_state.active_pending_idx = None  # Индекс заявки, которую сейчас смотрит модератор
+    st.session_state.active_pending_idx = None
 
 saved_user = cookie_manager.get("infra_user")
 if saved_user and st.session_state.user is None:
@@ -33,16 +33,36 @@ if saved_user and st.session_state.user is None:
 ROLE_NAMES = {"owner": "Владелец", "editor": "Редактор", "viewer": "Зритель"}
 
 SETTINGS_FILE = Path("settings.json")
+DEFAULT_SETTINGS = {"contact_email": "admin@example.com"}
 
 
 def load_settings():
-    if not SETTINGS_FILE.exists():
-        return {"contact_email": "admin@example.com"}
-    return json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    """Безопасная загрузка settings.json — не падает на пустом/битом файле."""
+    try:
+        if not SETTINGS_FILE.exists():
+            save_settings(DEFAULT_SETTINGS)
+            return DEFAULT_SETTINGS.copy()
+        text = SETTINGS_FILE.read_text(encoding="utf-8").strip()
+        if not text:
+            save_settings(DEFAULT_SETTINGS)
+            return DEFAULT_SETTINGS.copy()
+        data = json.loads(text)
+        if not isinstance(data, dict):
+            return DEFAULT_SETTINGS.copy()
+        return {**DEFAULT_SETTINGS, **data}
+    except Exception:
+        return DEFAULT_SETTINGS.copy()
 
 
 def save_settings(settings):
-    SETTINGS_FILE.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+    """Безопасная запись settings.json."""
+    try:
+        SETTINGS_FILE.write_text(
+            json.dumps(settings, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+    except Exception as e:
+        st.warning(f"Не удалось сохранить настройки: {e}")
 
 
 settings = load_settings()
@@ -50,7 +70,7 @@ settings = load_settings()
 
 def is_within_bounds(lat, lon):
     return (CENTER[0] - 0.18 <= lat <= CENTER[0] + 0.18) and \
-        (CENTER[1] - 0.18 <= lon <= CENTER[1] + 0.18)
+           (CENTER[1] - 0.18 <= lon <= CENTER[1] + 0.18)
 
 
 def login_page():
@@ -103,7 +123,7 @@ if user_info.get("blocked", False):
     st.stop()
 
 st.session_state.objects = load_objects()
-pending_items = load_pending()  # Загружаем заявки
+pending_items = load_pending()
 
 current_role = get_user_role(st.session_state.user)
 can_moderate = current_role in ["owner", "editor"]
@@ -195,11 +215,10 @@ with st.sidebar:
                     if item.description:
                         st.write(f"**Описание:** {item.description}")
 
-                    # Кнопка 1: Перевести взгляд на карту
                     if st.button("Показать на карте", key=f"show_{i}", use_container_width=True):
                         st.session_state.map_center = (item.lat, item.lon)
                         st.session_state.map_zoom = 16
-                        st.session_state.active_pending_idx = i  # Запоминаем, какую заявку смотрим
+                        st.session_state.active_pending_idx = i
                         st.rerun()
 
                     reject_reason = st.text_input("Причина отклонения (если отклоняете)", key=f"reason_{i}")
@@ -211,7 +230,7 @@ with st.sidebar:
                             save_objects(st.session_state.objects)
                             pending_items.pop(i)
                             save_pending(pending_items)
-                            st.session_state.active_pending_idx = None  # Сбрасываем фокус
+                            st.session_state.active_pending_idx = None
                             st.rerun()
                     with col2:
                         if st.button("Отклонить", key=f"reject_{i}", use_container_width=True):
@@ -220,7 +239,7 @@ with st.sidebar:
                             else:
                                 pending_items.pop(i)
                                 save_pending(pending_items)
-                                st.session_state.active_pending_idx = None  # Сбрасываем фокус
+                                st.session_state.active_pending_idx = None
                                 st.rerun()
         else:
             st.info("Нет новых заявок.")
@@ -318,7 +337,6 @@ m = folium.Map(
 css = "<style>.leaflet-control-attribution {display: none !important;}</style>"
 m.get_root().html.add_child(folium.Element(css))
 
-# Отрисовка обычных объектов
 for obj in st.session_state.objects:
     if obj.type in active_types:
         if is_owner:
@@ -329,11 +347,9 @@ for obj in st.session_state.objects:
                             fill_color=COLORS[obj.type], fill_opacity=0.8,
                             popup=folium.Popup(popup_text, max_width=300)).add_to(m)
 
-# --- ЯРКАЯ МЕТКА ДЛЯ МОДЕРАТОРА ---
 if can_moderate and st.session_state.active_pending_idx is not None:
     if st.session_state.active_pending_idx < len(pending_items):
         active_item = pending_items[st.session_state.active_pending_idx]
-        # Рисуем большую пульсирующую красную точку
         folium.CircleMarker(
             location=(active_item.lat, active_item.lon),
             radius=20,
