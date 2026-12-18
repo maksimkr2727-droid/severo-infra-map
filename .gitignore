@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.idea/
+.vscode/
+users.json
+objects.json
+pending.json
+settings.json
+.streamlit/secrets.toml
